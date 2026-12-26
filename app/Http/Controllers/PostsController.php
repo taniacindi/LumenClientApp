@@ -6,54 +6,70 @@ use Illuminate\Http\Request;
 
 class PostsController extends Controller
 {
-    private function getApiToken()
-    {
-        return 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjgwMDAvYXV0aC9sb2dpbiIsImlhdCI6MTc5NzQwOTI3NywiZXhwIjoxNzk3NDEyODc3LCJuYmYiOjE3OTc0MDkyNzcsImp0aSI6ImFneTRqWHZuTzZrVDUxNXgiLCJzdWIiOiIzIiwicHJ2IjoiMjNiZDVjODk0OWY2MDBhZGIzOWU3MDFjNDAwODcyZGI3YTU5NzZmNyJ9.k3LI1UKGCCq5EgMtiLQitY5ZFt9Zhq4ZNAjMB9FEVis';
-    }
-
-    public function getRequestJson(Request $request)
+    /**
+     * Make request to the Web Service XML.
+     *
+     * @return view(HTML)
+     */
+    public function getRequestXml(Request $request)
     {
         $url = 'http://localhost:8000/client/posts';
+        $headers = ['Accept: application/xml'];
 
-        $headers = [
-            'Accept: application/json'
-        ];
-
+        // Initiate curl
         $ch = curl_init();
 
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
 
+        // Execute
         $result = curl_exec($ch);
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
+        // Closing
         curl_close($ch);
 
-        $response = json_decode($result, true);
+        if ($result === false || $status >= 400) {
+            return response("Request gagal ($status): " . $result, 500);
+        }
 
-        return view('posts/getRequestJson', [
-            'results' => $response
-        ]);
+        // Parse XML response
+        $parsedXml = new \SimpleXMLElement($result);
+
+        $response = [];
+
+        // Restructure response
+        foreach ($parsedXml->post as $item) {
+            array_push($response, array(
+                'id' => (string) $item->id,
+                'user_id' => (string) $item->user_id,
+                'title' => (string) $item->title,
+                'content' => (string) $item->content,
+                'status' => (string) $item->status,
+                'created_at' => (string) $item->created_at,
+                'updated_at' => (string) $item->updated_at,
+            ));
+        }
+
+        return view('posts/getRequestXml', ['results' => $response]);
     }
 
-    public function postRequestJson(Request $request)
+    public function postRequestXml(Request $request)
     {
         $url = 'http://localhost:8000/posts';
 
         $headers = [
-            'Accept: application/json',
-            'Content-Type: application/json',
-            'Authorization: Bearer ' . $this->getApiToken()
+            'Accept: application/xml',
+            'Content-Type: application/xml'
         ];
 
-        $data = [
-            'title' => 'Ini adalah Title',
-            'content' => 'Ini adalah Content',
-            'status' => 'published',
-            'user_id' => '1'
-        ];
-
-        $dataJSON = json_encode($data);
+        $data = '<post>
+            <title>Ini adalah Title</title>
+            <content>Ini adalah Content</content>
+            <status>published</status>
+            <user_id>1</user_id>
+        </post>';
 
         $ch = curl_init();
 
@@ -61,102 +77,29 @@ class PostsController extends Controller
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
         curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, $dataJSON);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
 
         $result = curl_exec($ch);
-
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlError = curl_error($ch);
+        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
         curl_close($ch);
 
-        if ($result === false) {
-            return response()->json([
-                'http_code' => $httpCode,
-                'curl_error' => $curlError
-            ]);
+        if ($result === false || $status >= 400) {
+            return response("Request gagal ($status): " . $result, 500);
         }
 
-        $response = json_decode($result, true);
+        $parsedXml = new \SimpleXMLElement($result);
 
-        if (!is_array($response) || !isset($response['id'])) {
-            return response()->json([
-                'http_code' => $httpCode,
-                'response' => $result
-            ]);
-        }
+        $response = array(
+            'id' => (string) $parsedXml->id,
+            'user_id' => (string) $parsedXml->user_id,
+            'title' => (string) $parsedXml->title,
+            'content' => (string) $parsedXml->content,
+            'status' => (string) $parsedXml->status,
+            'created_at' => (string) $parsedXml->created_at,
+            'updated_at' => (string) $parsedXml->updated_at
+        );
 
-        return view('posts/postRequestJson', [
-            'result' => $response
-        ]);
-    }
-
-    public function createPost()
-    {
-        return view('posts/createPost');
-    }
-
-    public function storePost(Request $request)
-    {
-        $validationRules = [
-            'title' => 'required|min:5',
-            'content' => 'required|min:10',
-            'status' => 'required|in:draft,published',
-            'user_id' => 'required|integer'
-        ];
-
-        $this->validate($request, $validationRules);
-
-        $url = 'http://localhost:8000/posts';
-
-        $headers = [
-            'Accept: application/json',
-            'Content-Type: application/json',
-            'Authorization: Bearer ' . $this->getApiToken()
-        ];
-
-        $data = [
-            'title' => $request->input('title'),
-            'content' => $request->input('content'),
-            'status' => $request->input('status'),
-            'user_id' => $request->input('user_id')
-        ];
-
-        $dataJSON = json_encode($data);
-
-        $ch = curl_init();
-
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, $dataJSON);
-
-        $result = curl_exec($ch);
-
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlError = curl_error($ch);
-
-        curl_close($ch);
-
-        if ($result === false) {
-            return response()->json([
-                'http_code' => $httpCode,
-                'curl_error' => $curlError
-            ]);
-        }
-
-        $response = json_decode($result, true);
-
-        if ($httpCode < 200 || $httpCode >= 300 || !isset($response['id'])) {
-            return response()->json([
-                'http_code' => $httpCode,
-                'response' => $response ?? $result
-            ], $httpCode >= 400 ? $httpCode : 500);
-        }
-
-        return view('posts/postRequestJson', [
-            'result' => $response
-        ]);
+        return view('posts/postRequestXml', ['result' => $response]);
     }
 }

@@ -23,3 +23,6 @@ $router->get('/posts/post-request-json', 'PostsController@postRequestJson');
 
 $router->get('/posts/create', 'PostsController@createPost');
 $router->post('/posts/store', 'PostsController@storePost');
+
+$router->get('/posts/get-request-xml', 'PostsController@getRequestXml');
+$router->get('/posts/post-request-xml', 'PostsController@postRequestXml');
